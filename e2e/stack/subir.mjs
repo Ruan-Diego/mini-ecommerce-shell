@@ -45,6 +45,7 @@ function rodar(comando, args, opcoes = {}) {
 
 /** Processo de longa duração: saída em arquivo de log, pid guardado para o parar.mjs. */
 function emSegundoPlano(nome, comando, args, opcoes = {}) {
+  if (pids[nome]) throw new Error(`já existe um processo chamado "${nome}": o pid dele se perderia e o parar.mjs não o encerraria`);
   const log = openSync(join(pasta, `${nome}.log`), 'w');
   const filho = spawn(comando, args, { stdio: ['ignore', log, log], detached: true, shell: windows && comando === 'corepack', windowsHide: true, ...opcoes });
   filho.unref();
@@ -53,7 +54,8 @@ function emSegundoPlano(nome, comando, args, opcoes = {}) {
   console.log(`> ${nome} (pid ${filho.pid})`);
 }
 
-async function esperar(nome, url, ms = 180_000, aceita = (r) => r.ok) {
+// O agente do OpenTelemetry instrumenta as classes na subida: seis JVMs com ele passam fácil de 3 minutos.
+async function esperar(nome, url, ms = observabilidade ? 420_000 : 180_000, aceita = (r) => r.ok) {
   const limite = Date.now() + ms;
   while (Date.now() < limite) {
     try {
@@ -133,8 +135,10 @@ const pnpm = (dir, nome, ...args) =>
 for (const [nome] of front) pnpm(nome === 'shell' ? shell : repo(`mfe-${nome}`), nome, 'build');
 for (const [nome, porta] of front) {
   const dir = nome === 'shell' ? shell : repo(`mfe-${nome}`);
-  emSegundoPlano(nome, 'corepack', ['pnpm@10', 'preview'], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } });
-  await esperar(nome, `http://localhost:${porta}/`, 60_000);
+  // "mfe-catalogo", e não "catalogo": o serviço de mesmo nome já tem um pid e um log com esse nome.
+  const processo = nome === 'shell' ? 'shell' : `mfe-${nome}`;
+  emSegundoPlano(processo, 'corepack', ['pnpm@10', 'preview'], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } });
+  await esperar(processo, `http://localhost:${porta}/`, 60_000);
 }
 await esperar('keycloak', 'http://localhost:8180/realms/mini/.well-known/openid-configuration', 60_000);
 console.log('\nStack pronta. Rode: pnpm e2e   (e, ao terminar, pnpm e2e:parar)');
