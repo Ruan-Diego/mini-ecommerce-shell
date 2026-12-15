@@ -7,7 +7,6 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
-  testMatch: '*.e2e.ts',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   workers: 1,
@@ -20,5 +19,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     locale: 'pt-BR',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // O preparo dá saldo ao produto do seed pela tela do admin; sem ele a vitrine mostra "Esgotado" e nada se compra.
+  projects: [
+    { name: 'preparo', testMatch: '*.setup.ts', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testMatch: '*.e2e.ts', use: { ...devices['Desktop Chrome'] }, dependencies: ['preparo'] },
+  ],
 });

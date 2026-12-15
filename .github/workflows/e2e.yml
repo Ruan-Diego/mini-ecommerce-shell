@@ -52,6 +52,16 @@ jobs:
           repository: Ruan-Diego/mini-ecommerce-mfe-checkout
           ref: ${{ env.REF_DOS_OUTROS }}
           path: mini-ecommerce-mfe-checkout
+      - uses: actions/checkout@v4
+        with:
+          repository: Ruan-Diego/mini-ecommerce-mfe-conta
+          ref: ${{ env.REF_DOS_OUTROS }}
+          path: mini-ecommerce-mfe-conta
+      - uses: actions/checkout@v4
+        with:
+          repository: Ruan-Diego/mini-ecommerce-mfe-admin
+          ref: ${{ env.REF_DOS_OUTROS }}
+          path: mini-ecommerce-mfe-admin
 
       - uses: actions/setup-java@v4
         with:
@@ -70,11 +80,11 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@ruan-diego"
 
-      - name: Instala as dependências dos 4 frontends
+      - name: Instala as dependências dos 6 frontends
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for repo in shell mfe-catalogo mfe-carrinho mfe-checkout; do
+          for repo in shell mfe-catalogo mfe-carrinho mfe-checkout mfe-conta mfe-admin; do
             (cd "mini-ecommerce-$repo" && pnpm install --frozen-lockfile)
           done
 
