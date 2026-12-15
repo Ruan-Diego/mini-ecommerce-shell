@@ -52,3 +52,22 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+### Stack completa e E2E
+
+Com o Docker no ar e os repositórios lado a lado na mesma pasta:
+
+```powershell
+pnpm e2e:stack   # infra, os 5 serviços, o gateway, os 5 MFEs e o shell
+pnpm e2e         # compra de ponta a ponta com o Playwright
+pnpm e2e:parar   # encerra o que o e2e:stack subiu (a infra do Docker continua)
+```
+
+| Variável | Efeito |
+| --- | --- |
+| `DEMONSTRACAO=true` | enche a vitrine com os produtos do canvas, para navegar |
+| `OBSERVABILIDADE=true` | sobe Grafana, Prometheus, Tempo e Loki e liga o agente do OpenTelemetry nos serviços (a subida passa de 3 minutos) |
+| `GATEWAY_PORT=8090` | troca a porta do gateway, se a 8080 estiver ocupada |
+| `JAVA_HOME_21` | pasta do JDK 21, se o `java` do PATH for outro |
+
+Os logs de cada processo ficam em `e2e/.stack/<nome>.log` (`catalogo` é o serviço, `mfe-catalogo` é o microfrontend).
