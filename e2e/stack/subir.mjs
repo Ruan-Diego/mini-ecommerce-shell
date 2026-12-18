@@ -1,10 +1,13 @@
-// Sobe a stack inteira para o E2E: infra (Docker Compose), os 4 serviços e o gateway (jars), os dados de teste,
-// e o shell com os 3 microfrontends da compra (build + preview). Serve igual para a máquina local e para o CI.
+// Sobe a stack inteira para o E2E: infra (Docker Compose), os 5 serviços e o gateway (jars), os dados de teste,
+// e o shell com os 5 microfrontends (build + preview). Serve igual para a máquina local e para o CI.
 //
 // Os 8 repositórios ficam lado a lado (MINI_ROOT, por padrão a pasta acima do shell). Variáveis úteis:
 //   MINI_ROOT   pasta que contém os repositórios
 //   JAVA_HOME_21 JDK 21 para os jars (senão usa o `java` do PATH)
 //   GATEWAY_PORT porta do gateway (padrão 8080); útil quando a 8080 já está ocupada
+//   DEMONSTRACAO=true enche a vitrine com os produtos do canvas (demonstracao.sql); o E2E não precisa deles
+//   OBSERVABILIDADE=true sobe também Grafana, Prometheus, Tempo e Loki (perfil do Compose) e liga o agente do
+//                OpenTelemetry nos jars, para ver os traces da compra em http://localhost:3000
 // Os logs ficam em e2e/.stack/*.log e os pids em e2e/.stack/pids.json (o parar.mjs usa).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -21,6 +24,8 @@ mkdirSync(pasta, { recursive: true });
 const windows = process.platform === 'win32';
 const GATEWAY_PORT = Number(process.env.GATEWAY_PORT ?? 8080);
 const API = `http://localhost:${GATEWAY_PORT}/api`;
+const demonstracao = process.env.DEMONSTRACAO === 'true';
+const observabilidade = process.env.OBSERVABILIDADE === 'true';
 const pids = {};
 
 function java() {
@@ -40,6 +45,7 @@ function rodar(comando, args, opcoes = {}) {
 
 /** Processo de longa duração: saída em arquivo de log, pid guardado para o parar.mjs. */
 function emSegundoPlano(nome, comando, args, opcoes = {}) {
+  if (pids[nome]) throw new Error(`já existe um processo chamado "${nome}": o pid dele se perderia e o parar.mjs não o encerraria`);
   const log = openSync(join(pasta, `${nome}.log`), 'w');
   const filho = spawn(comando, args, { stdio: ['ignore', log, log], detached: true, shell: windows && comando === 'corepack', windowsHide: true, ...opcoes });
   filho.unref();
@@ -48,7 +54,8 @@ function emSegundoPlano(nome, comando, args, opcoes = {}) {
   console.log(`> ${nome} (pid ${filho.pid})`);
 }
 
-async function esperar(nome, url, ms = 180_000, aceita = (r) => r.ok) {
+// O agente do OpenTelemetry instrumenta as classes na subida: seis JVMs com ele passam fácil de 3 minutos.
+async function esperar(nome, url, ms = observabilidade ? 420_000 : 180_000, aceita = (r) => r.ok) {
   const limite = Date.now() + ms;
   while (Date.now() < limite) {
     try {
@@ -72,7 +79,8 @@ const jar = (dir) => {
 // 1) infra
 const backend = repo('backend');
 const gradlew = windows ? `"${join(backend, 'gradlew.bat')}"` : './gradlew';
-rodar('docker', ['compose', '-f', join(backend, 'infra', 'docker-compose.yml'), 'up', '-d', '--wait']);
+const perfil = observabilidade ? ['--profile', 'observabilidade'] : [];
+rodar('docker', ['compose', '-f', join(backend, 'infra', 'docker-compose.yml'), ...perfil, 'up', '-d', '--wait']);
 
 // 2) jars e serviços
 const apps = [
@@ -80,17 +88,26 @@ const apps = [
   ['carrinho', join(backend, 'carrinho-service', 'bootstrap'), 8082],
   ['pedido', join(backend, 'pedido-service', 'bootstrap'), 8083],
   ['pagamento', join(backend, 'pagamento-service', 'bootstrap'), 8084],
+  ['estoque', join(backend, 'estoque-service', 'bootstrap'), 8085],
   ['gateway', join(backend, 'gateway'), GATEWAY_PORT],
 ];
-rodar(gradlew, ['--console=plain', '-x', 'test', ...apps.map(([n]) => (n === 'gateway' ? ':gateway:bootJar' : `:${n}-service:bootstrap:bootJar`))], { cwd: backend });
+// Com observabilidade, `copiarAgenteOtel` deixa o agente em build/otel de cada app (o mesmo do bootRun e do Dockerfile).
+const tarefas = observabilidade ? ['bootJar', 'copiarAgenteOtel'] : ['bootJar'];
+const projeto = (n) => (n === 'gateway' ? ':gateway' : `:${n}-service:bootstrap`);
+rodar(gradlew, ['--console=plain', '-x', 'test', ...apps.flatMap(([n]) => tarefas.map((t) => `${projeto(n)}:${t}`))], { cwd: backend });
 for (const [nome, dir] of apps) {
   // SERVER_PORT sobrepõe `server.port` do application.yml (só o gateway precisa disso).
   const env = nome === 'gateway' ? { ...process.env, SERVER_PORT: String(GATEWAY_PORT) } : process.env;
-  emSegundoPlano(nome, java(), ['-jar', jar(dir)], { cwd: backend, env });
+  const agente = observabilidade
+    ? [`-javaagent:${join(dir, 'build', 'otel', 'opentelemetry-javaagent.jar')}`, '-Dotel.metrics.exporter=none', `-Dotel.service.name=${nome === 'gateway' ? nome : `${nome}-service`}`]
+    : [];
+  emSegundoPlano(nome, java(), [...agente, '-jar', jar(dir)], { cwd: backend, env });
 }
 for (const [nome, , porta] of apps) await esperar(nome, `http://localhost:${porta}/actuator/health`);
 
-// 3) dados de teste: um produto na vitrine (ainda não há endpoint para criar categoria) e o carrinho de teste vazio
+// 3) dados de teste: um produto na vitrine (ainda não há endpoint para criar categoria) e o carrinho de teste vazio.
+// O saldo não entra por SQL: o preparo do E2E (estoque.setup.ts) ajusta pela tela do admin, porque só o
+// estoque-service, pela regra dele, publica o evento que o catálogo escuta.
 const mysql = (schema, arquivoSql) =>
   rodar('docker', ['compose', '-f', join(backend, 'infra', 'docker-compose.yml'), 'exec', '-T', 'mysql', 'sh', '-c', `mysql -uroot -p"$MYSQL_ROOT_PASSWORD" ${schema}`], {
     input: readFileSync(join(aqui, arquivoSql)),
@@ -99,24 +116,29 @@ const mysql = (schema, arquivoSql) =>
   });
 mysql('catalogo', 'seed.sql');
 mysql('carrinho', 'limpar-carrinho.sql');
+if (demonstracao) mysql('catalogo', 'demonstracao.sql');
 
 // 4) microfrontends e shell: build e preview (as portas são as do manifesto padrão do shell)
 const front = [
   ['catalogo', 5174],
   ['carrinho', 5175],
   ['checkout', 5176],
+  ['conta', 5177],
+  ['admin', 5178],
   ['shell', 5173],
 ];
-// Cada MFE chama só o próprio serviço: catálogo e carrinho apontam para a rota deles; o checkout, que fala com
-// pedido e pagamento, usa a base /api e escolhe o prefixo em cada chamada.
-const apiDoMfe = { catalogo: `${API}/catalogo`, carrinho: `${API}/carrinho`, checkout: API, shell: API };
+// Catálogo e carrinho apontam para a rota do próprio serviço; os outros falam com mais de um serviço, então usam a
+// base /api e escolhem o prefixo em cada chamada.
+const apiDoMfe = { catalogo: `${API}/catalogo`, carrinho: `${API}/carrinho`, checkout: API, conta: API, admin: API, shell: API };
 const pnpm = (dir, nome, ...args) =>
   rodar('corepack', ['pnpm@10', ...args], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', VITE_API_URL: apiDoMfe[nome], VITE_SIMULAR_PIX: 'true' } });
 for (const [nome] of front) pnpm(nome === 'shell' ? shell : repo(`mfe-${nome}`), nome, 'build');
 for (const [nome, porta] of front) {
   const dir = nome === 'shell' ? shell : repo(`mfe-${nome}`);
-  emSegundoPlano(nome, 'corepack', ['pnpm@10', 'preview'], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } });
-  await esperar(nome, `http://localhost:${porta}/`, 60_000);
+  // "mfe-catalogo", e não "catalogo": o serviço de mesmo nome já tem um pid e um log com esse nome.
+  const processo = nome === 'shell' ? 'shell' : `mfe-${nome}`;
+  emSegundoPlano(processo, 'corepack', ['pnpm@10', 'preview'], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } });
+  await esperar(processo, `http://localhost:${porta}/`, 60_000);
 }
 await esperar('keycloak', 'http://localhost:8180/realms/mini/.well-known/openid-configuration', 60_000);
 console.log('\nStack pronta. Rode: pnpm e2e   (e, ao terminar, pnpm e2e:parar)');

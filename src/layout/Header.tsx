@@ -10,7 +10,13 @@ interface Props {
   onSair: () => void;
 }
 
-const categorias = ['Esferas', 'Anéis', 'Cápsulas', 'Blocos'];
+/** O slug é o do catálogo-service: minúsculas, sem acento. */
+const categorias = [
+  { nome: 'Esferas', slug: 'esferas' },
+  { nome: 'Anéis', slug: 'aneis' },
+  { nome: 'Cápsulas', slug: 'capsulas' },
+  { nome: 'Blocos', slug: 'blocos' },
+];
 
 export function Header({ quantidadeCarrinho, onAbrirCarrinho, auth, onEntrar, onSair }: Props) {
   const navigate = useNavigate();
@@ -27,9 +33,9 @@ export function Header({ quantidadeCarrinho, onAbrirCarrinho, auth, onEntrar, on
         mini<span className="ac">.</span>
       </Link>
       <nav className="nav" aria-label="Categorias">
-        {categorias.map((c) => (
-          <Link key={c} to={`/produtos?categoria=${encodeURIComponent(c.toLowerCase())}`}>
-            {c}
+        {categorias.map(({ nome, slug }) => (
+          <Link key={slug} to={`/produtos?categoria=${slug}`}>
+            {nome}
           </Link>
         ))}
       </nav>
@@ -49,11 +55,11 @@ export function Header({ quantidadeCarrinho, onAbrirCarrinho, auth, onEntrar, on
               <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
             </svg>
           </Link>
-          {auth.usuario?.nome && <span className="muted" data-testid="nome-usuario">{auth.usuario.nome}</span>}
-          <button className="btn-texto" type="button" onClick={onSair}>Sair</button>
+          {auth.usuario?.nome && <span className="muted hdr-nome" data-testid="nome-usuario">{auth.usuario.nome}</span>}
+          <button className="btn btn-ghost btn-sm" type="button" onClick={onSair}>Sair</button>
         </>
       ) : (
-        <button className="btn-texto" type="button" onClick={onEntrar}>Entrar</button>
+        <button className="btn btn-sec btn-sm" type="button" onClick={onEntrar}>Entrar</button>
       )}
       <button className="iconbtn" type="button" onClick={onAbrirCarrinho} aria-label={`Carrinho, ${quantidadeCarrinho} itens`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">

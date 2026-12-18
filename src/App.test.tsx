@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useEffect } from 'react';
@@ -295,6 +295,14 @@ describe('Login', () => {
     definirCliente(criarClienteFalso(logado(['admin'])));
     renderizar('/admin');
     expect(await screen.findByText('mfe admin em /admin')).toBeInTheDocument();
+  });
+
+  it('as categorias do header usam o slug do catálogo, sem acento', async () => {
+    renderizar('/');
+    const categorias = await screen.findByRole('navigation', { name: 'Categorias' });
+    expect(within(categorias).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(
+      ['esferas', 'aneis', 'capsulas', 'blocos'].map((slug) => `/produtos?categoria=${slug}`),
+    );
   });
 
   it('o header mostra Entrar sem login e nome + Sair com login', async () => {

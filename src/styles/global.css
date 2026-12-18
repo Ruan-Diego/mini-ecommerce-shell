@@ -1,5 +1,15 @@
+/* Controles nativos (data, seleção, rádio, barra de rolagem) no tema escuro, em todos os MFEs. */
+:root { color-scheme: dark; }
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .app > main { flex: 1; }
+/* Filho de flex com `margin: 0 auto` encolhe até o conteúdo; o cabeçalho e o rodapé têm a largura da página. */
+.app > .wrap { width: 100%; }
+/* No celular: logo à esquerda, conta e carrinho à direita, busca na linha de baixo. O nome não cabe ao lado de "Sair". */
+@media (max-width: 760px) {
+  .hdr { gap: 14px; }
+  .hdr .logo { margin-right: auto; }
+  .hdr-nome { display: none; }
+}
 .skeleton { min-height: 60vh; margin: 40px; border-radius: 22px; background: linear-gradient(90deg, var(--s1), var(--s2), var(--s1)); background-size: 200% 100%; animation: brilho 1.4s linear infinite; }
 @keyframes brilho { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
