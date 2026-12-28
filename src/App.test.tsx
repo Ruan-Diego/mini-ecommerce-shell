@@ -221,7 +221,7 @@ describe('Carrinho no shell', () => {
   it('se o carrinho cair, a rota /carrinho mostra um único aviso (o do drawer é silencioso)', async () => {
     carrinhoEMarketplace({ carrinhoNoAr: false });
     renderizar('/carrinho');
-    expect(await screen.findByRole('alert')).toHaveTextContent('mfe-carrinho');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta parte da loja está indisponível');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 

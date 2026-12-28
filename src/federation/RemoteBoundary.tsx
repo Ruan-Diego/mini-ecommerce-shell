@@ -33,7 +33,6 @@ export class RemoteBoundary extends Component<Props, State> {
       if (this.props.silencioso) return null;
       return (
         <section className="remoto-indisponivel" role="alert">
-          <p className="eyebrow">{this.props.nome}</p>
           <h2>Esta parte da loja está indisponível</h2>
           <p className="muted">O resto da página continua funcionando. Tente de novo em instantes.</p>
           <button className="btn btn-sec" type="button" onClick={() => (this.props.onTentarDeNovo ? this.props.onTentarDeNovo() : this.setState({ erro: false }))}>
@@ -42,7 +41,13 @@ export class RemoteBoundary extends Component<Props, State> {
         </section>
       );
     }
-    const carregando = this.props.silencioso ? null : <div className="skeleton" aria-busy="true" aria-label="Carregando" />;
+    // O esqueleto com o formato da tela é do MFE. Aqui o código dele ainda está baixando: só o espaço reservado e, se
+    // demorar, um texto. Assim não aparecem dois esqueletos diferentes, um depois do outro.
+    const carregando = this.props.silencioso ? null : (
+      <div className="carregando-remoto" role="status" aria-label="Carregando">
+        <span className="muted">Carregando…</span>
+      </div>
+    );
     return <Suspense fallback={carregando}>{this.props.children}</Suspense>;
   }
 }
