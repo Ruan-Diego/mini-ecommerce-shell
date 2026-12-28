@@ -70,4 +70,7 @@ pnpm e2e:parar   # encerra o que o e2e:stack subiu (a infra do Docker continua)
 | `GATEWAY_PORT=8090` | troca a porta do gateway, se a 8080 estiver ocupada |
 | `JAVA_HOME_21` | pasta do JDK 21, se o `java` do PATH for outro |
 
+Com `SANDBOX=true`, o `e2e:stack` lê `mini-ecommerce-backend/.env` (copie do `.env.example`, ele fica fora do git) e
+troca os adapters fake pelos sandboxes do Mercado Pago e do Melhor Envio. Não rode o `pnpm e2e` nesse modo.
+
 Os logs de cada processo ficam em `e2e/.stack/<nome>.log` (`catalogo` é o serviço, `mfe-catalogo` é o microfrontend).
