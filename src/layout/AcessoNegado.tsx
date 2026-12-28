@@ -24,7 +24,6 @@ export function AcessoNegado({ nome, onTrocarConta }: Props) {
 
   return (
     <section className="acesso-negado" aria-labelledby="acesso-negado-titulo">
-      <p className="acesso-negado-codigo" aria-hidden="true">403</p>
       <h1 id="acesso-negado-titulo" ref={titulo} tabIndex={-1}>
         Acesso negado
       </h1>

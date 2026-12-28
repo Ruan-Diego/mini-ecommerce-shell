@@ -18,7 +18,7 @@ async function adicionar(page: Page) {
 }
 
 async function preencherEndereco(page: Page) {
-  await expect(page.getByRole('heading', { level: 1, name: 'Onde entregamos?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Endereço de entrega' })).toBeVisible();
   await page.getByLabel('Destinatário').fill('Ana Souza');
   await page.getByLabel('CEP').fill('01310100');
   await page.getByLabel('Rua').fill('Avenida Paulista');
@@ -36,7 +36,7 @@ async function irAtePagamento(page: Page, total = '119,90') {
   await expect(page).toHaveURL(/\/checkout\/endereco$/);
   await preencherEndereco(page);
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Como prefere receber?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Opções de frete' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Padrão/ })).toBeChecked(); // a mais barata vem marcada
   await page.getByRole('button', { name: 'Continuar' }).click();
 
