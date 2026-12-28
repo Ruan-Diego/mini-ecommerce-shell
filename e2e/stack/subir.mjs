@@ -8,9 +8,11 @@
 //   DEMONSTRACAO=true enche a vitrine com os produtos do canvas (demonstracao.sql); o E2E não precisa deles
 //   OBSERVABILIDADE=true sobe também Grafana, Prometheus, Tempo e Loki (perfil do Compose) e liga o agente do
 //                OpenTelemetry nos jars, para ver os traces da compra em http://localhost:3000
+//   SANDBOX=true lê mini-ecommerce-backend/.env (fora do git) e usa o que estiver lá: Mercado Pago e Melhor Envio de
+//                teste no lugar dos adapters fake. O E2E roda sem isso, porque ele paga pelo webhook do fake.
 // Os logs ficam em e2e/.stack/*.log e os pids em e2e/.stack/pids.json (o parar.mjs usa).
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +29,14 @@ const API = `http://localhost:${GATEWAY_PORT}/api`;
 const demonstracao = process.env.DEMONSTRACAO === 'true';
 const observabilidade = process.env.OBSERVABILIDADE === 'true';
 const pids = {};
+
+if (process.env.SANDBOX === 'true') {
+  const arquivo = join(repo('backend'), '.env');
+  if (!existsSync(arquivo)) throw new Error(`SANDBOX=true precisa do arquivo ${arquivo}; copie o .env.example de lá`);
+  process.loadEnvFile(arquivo); // o que já está definido no terminal tem prioridade
+}
+// O botão "Simular pagamento" fala com o webhook do gateway fake: com o Mercado Pago ele não existe.
+const pagamentoFake = (process.env.PAGAMENTO_GATEWAY ?? 'fake') === 'fake';
 
 function java() {
   const home = process.env.JAVA_HOME_21;
@@ -131,7 +141,7 @@ const front = [
 // base /api e escolhem o prefixo em cada chamada.
 const apiDoMfe = { catalogo: `${API}/catalogo`, carrinho: `${API}/carrinho`, checkout: API, conta: API, admin: API, shell: API };
 const pnpm = (dir, nome, ...args) =>
-  rodar('corepack', ['pnpm@10', ...args], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', VITE_API_URL: apiDoMfe[nome], VITE_SIMULAR_PIX: 'true' } });
+  rodar('corepack', ['pnpm@10', ...args], { cwd: dir, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', VITE_API_URL: apiDoMfe[nome], VITE_SIMULAR_PIX: String(pagamentoFake) } });
 for (const [nome] of front) pnpm(nome === 'shell' ? shell : repo(`mfe-${nome}`), nome, 'build');
 for (const [nome, porta] of front) {
   const dir = nome === 'shell' ? shell : repo(`mfe-${nome}`);
